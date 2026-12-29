@@ -1,0 +1,99 @@
+# Agent Orchestration Bridge: every threshold and switch lives here.
+#
+#     cp config/bridge.example.toml config/bridge.toml
+#
+# bridge.toml is git-ignored. As shipped, nothing can run: `enabled` is false and no repo is listed.
+# The runner restarts itself when this file changes.
+
+# Kill switch, part 1. Part 2 is a file: `touch ~/.agent-orchestration-bridge/STOP`.
+# Part 3 is an open issue by the owner with the stop label (below).
+enabled = false
+
+# false: the worker may only read. true: it may also change files, which end up as one local commit
+# on an agent/<worker>/<task> branch, in repos whose `modes` include "write". Nothing is ever pushed.
+# Leave this off until you have read enough results to trust the worker with your code.
+write_mode = false
+
+[worker]
+kind = "claude"                   # "claude" (headless Claude Code) or "gemini" (Gemini CLI)
+
+[budget]
+# Amounts are in your own currency. usd_rate is how much of it one US dollar buys: "1" for dollars.
+# The providers bill in dollars, so if you use another currency, look the rate up and keep it fresh.
+currency_symbol = "$"
+usd_rate = "1"
+daily_cap = "10.00"
+# Held back before a task starts, and also the most one task may spend. A task can't start if
+# today's spending plus the reserve would pass the daily cap.
+reserve_per_task = "2.00"
+
+[limits]
+task_timeout_seconds = 900
+max_concurrent_tasks = 2
+max_review_rounds = 2             # follow-ups per job; after that a person has to step in
+max_output_chars = 200000         # longer worker output is cut, with a marker
+kill_switch_poll_seconds = 1
+
+# --- the queue ---------------------------------------------------------------------------------
+
+[github]
+# The repo whose issues are the job queue. Make it private: every report is posted there. The runner
+# refuses to start on a public queue repo if any repo below is private.
+queue_repo = "your-org/agent-queue"
+# Prints a token for the RUNNER'S OWN GitHub account, never yours. It needs to read and write issues
+# in the queue repo and nothing else. The README says which kind of token to make.
+token_command = ["security", "find-generic-password", "-s", "agent-orchestration-bridge-github", "-w"]
+# Your GitHub login. Only labels applied by this account count as marks.
+owner_login = "your-login"
+# Who may give the worker jobs. Must include the owner; must not include the runner's account.
+allowed_logins = ["your-login"]
+poll_seconds = 30
+
+[github.labels]
+queue = "agent: queue"
+working = "agent: working"
+review = "agent: review"
+accepted = "agent: accepted"
+rejected = "agent: rejected"
+stop = "agent: stop"
+
+# --- the workers -------------------------------------------------------------------------------
+
+[claude]
+command = ["claude"]
+# Aliases for Anthropic's latest models of each kind. Use full model names to pin a version.
+default_model = "sonnet"
+allowed_models = ["sonnet", "opus"]
+# Prints an Anthropic API key for the worker. Give it a key of its own, with a spend limit.
+api_key_command = ["security", "find-generic-password", "-s", "agent-orchestration-bridge-claude", "-w"]
+# Set to true once you are happy for this provider to see private code. Until then, only repos
+# marked "public" below can run.
+terms_approved = false
+# No price table: Claude Code reports each run's cost and stops itself at --max-budget-usd.
+
+[gemini]
+command = ["gemini"]
+default_model = "your-gemini-model"
+allowed_models = ["your-gemini-model"]
+api_key_command = ["security", "find-generic-password", "-s", "agent-orchestration-bridge-gemini", "-w"]
+terms_approved = false
+
+# Gemini CLI reports tokens, not money, so the bridge needs prices, and refuses a model without one.
+# Copy them from Google's pricing page. Each entry applies from its date until a later one.
+# [[gemini.prices]]
+# model = "your-gemini-model"
+# from = "2026-01-01"
+# input_usd_per_mtok = "0.00"          # US dollars per million tokens
+# output_usd_per_mtok = "0.00"
+# cached_input_usd_per_mtok = "0.00"   # optional: without it, cached input costs the full rate
+
+# --- the repos ---------------------------------------------------------------------------------
+
+# Only repos listed here can be worked on. `path` is a checkout on this Mac; the bridge works in
+# throwaway worktrees and never touches the files you have checked out.
+# [[repos]]
+# name = "your-org/your-repo"
+# path = "~/code/your-repo"
+# visibility = "private"               # "public" or "private"
+# modes = ["read"]                     # add "write" to allow write jobs here
+# test_command = ["npm", "test"]       # optional: run after a write job, sandboxed, no network

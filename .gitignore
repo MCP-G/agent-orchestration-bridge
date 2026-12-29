@@ -1,0 +1,28 @@
+# Your own settings: start from config/bridge.example.toml
+config/bridge.toml
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+
+# Local state lives in ~/.agent-orchestration-bridge, not here
+*.db
+*.db-wal
+*.db-shm
+
+# Python and tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
+
+# Per-machine Claude Code settings
+.claude/
